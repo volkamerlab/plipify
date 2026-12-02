@@ -124,3 +124,40 @@ Copyright (c) 2021, Volkamer Lab
 
 Project based on the
 [Computational Molecular Science Python Cookiecutter](https://github.com/molssi/cookiecutter-cms) version 1.2.
+
+## Project 01 review: all-inclusive fingerprint and reference numbering
+
+This branch (`project01-review-all-inclusive`) adds the following to project 01 (Mpro, Fragalysis).
+
+### `projects/01/fragalysis-all-inclusive.ipynb`
+An all-inclusive interaction fingerprint of the 558 Mpro structures with exactly one binding site:
+
+* **Every structure counts.** No length or gap filters. `min_consensus=0.9` keeps every aligned
+  position where at least 90% of the structures with a residue agree (all but the C-terminal
+  F305/Q306 column, which has no interactions), and `mask_mismatches=False` counts a structure even
+  if its amino acid at a position differs from the others.
+* **Interactive hover table.** Cells are coloured by interaction count. Hovering a row shows which
+  amino acids are aligned at that position, how many structures carry each, how many of those
+  interact, the counts per interaction type, and how many structures do not resolve the residue
+  (e.g. M49: 22 structures lack the 44-52 loop).
+* **Stable row names.** Each position is named by its most common amino acid and residue number;
+  insertion columns are flagged.
+* **Outputs.** `all_inclusive_breakdown.csv` (per position and amino acid), a cached MUSCLE mapping
+  (reruns skip the alignment), and the usual bar plot, heatmap, table, NGLView views and
+  PyMOL/PDB B-factor files.
+
+### `plipify/fingerprints.py`
+* `mask_mismatches` (default `True`, unchanged behaviour): `False` counts residues that differ from
+  the consensus at kept alignment columns.
+* `reference` (default `"auto"` in `calculate_fingerprint`, `None` in `calculate_indices_mapping`):
+  fingerprint rows are numbered like the residues of a reference structure instead of by MUSCLE
+  alignment column. This fixes row labels shifted by an insertion (e.g. `Mpro-z5gwy` at column 156)
+  and labels that depended on which structure came first. See #27.
+* Tests in `plipify/tests/test_fingerprints.py` cover masking, the strict consensus rule, the column
+  shift and every form of `reference`.
+
+### `projects/01/fragalysis.ipynb`
+* Rudimentary length/gap filters removed.
+* Rows numbered like `Mpro-x0771_0A` (chosen by `reference="auto"`); alignment columns 156, 305 and
+  307 have no residue in the reference and are left out. Glu166 has 785 interactions.
+* A summary section at the end describes the workflow, main results and known limitations.
