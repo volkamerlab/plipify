@@ -23,6 +23,10 @@ class FakeStructure:
     def sequence(self):
         return self._sequence
 
+    def get_residue_by(self, **kwargs):
+        # no interaction data: every position is an empty fingerprint bit
+        return None
+
     def __repr__(self):
         return f"FakeStructure({self.identifier!r}, {self._sequence!r})"
 
@@ -86,3 +90,36 @@ def test_missing_residues():
     assert keys[0] == keys[1], "a and b must have the same keys"
     assert a == [1, 2, 3, 4, 5, 6, 7, 8]
     assert b == [None, None, 3, 4, 5, None, 7, 8]
+
+
+# A homologue with an extra G (like Mpro-z5gwy), plus three wild-type structures:
+#
+#     homolog  MKGTAYW
+#     wt0-2    MK-TAYW
+#
+# The insertion column 3 is kept, so alignment columns after it are one higher
+# than the wild-type residue numbers.
+_WITH_HOMOLOG = [FakeStructure("homolog", "MKGTAYW")] + [
+    FakeStructure(f"wt{i}", "MKTAYW") for i in range(3)
+]
+
+
+def _fp(**kwargs):
+    return InteractionFingerprint().calculate_fingerprint(
+        _WITH_HOMOLOG, labeled=True, as_dataframe=True, ensure_same_sequence=False, **kwargs
+    )
+
+
+def test_rows_are_residue_numbers_after_insertion():
+    """
+    residue_numbers=True (default): rows are the wild-type residue numbers and
+    the insertion column is left out.
+
+    FAIL if rows follow alignment columns (1-7) instead of wild-type residues (1-6).
+    """
+    assert list(_fp().index) == [1, 2, 3, 4, 5, 6]
+
+
+def test_alignment_columns_kept_on_request():
+    """FAIL if residue_numbers=False no longer gives the alignment columns (1-7)."""
+    assert list(_fp(residue_numbers=False).index) == [1, 2, 3, 4, 5, 6, 7]

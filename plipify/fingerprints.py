@@ -77,6 +77,7 @@ class InteractionFingerprint:
         remove_empty_interaction_types=False,
         ensure_same_sequence=True,
         min_consensus=0.9,
+        residue_numbers=True,
     ):
         """
         Cumulative interaction fingerprint for one or multiple structures.
@@ -107,6 +108,13 @@ class InteractionFingerprint:
         min_consensus : float
             passed to `self.calculate_indices_mapping` when `residue_indices`
             is not provided; ignored otherwise
+        residue_numbers : bool
+            if True (default), number the rows by the residue number most
+            structures have at each position, so they match PDB numbering in
+            the plots and PDB/PyMOL output. Positions that fewer than half of
+            the structures have (insertions) are left out.
+            If False, rows are numbered by alignment column, as before. Column
+            numbers drift away from residue numbers after an insertion.
         """
         if residue_indices is None:
             residue_indices = self.calculate_indices_mapping(
@@ -117,6 +125,31 @@ class InteractionFingerprint:
                 f"Number of residue indices mappings ({len(residue_indices)}) "
                 f"does not match number of structures ({len(structures)})"
             )
+        if residue_numbers and residue_indices:
+            # Re-key every mapping from alignment column to residue number.
+            # Note: the default changes to residue numbers. If you want the old
+            # behaviour to stay the default, use residue_numbers=False instead.
+            # Note: the interactions of an inserted residue are not counted. For
+            # Mpro-z5gwy that loses nothing, because the column has no interactions.
+            numbers = {}  # alignment column -> most common residue number there
+            for col in residue_indices[0]:
+                found = [
+                    m[col]["seq_index"] for m in residue_indices if m[col]["seq_index"] is not None
+                ]
+                if 2 * len(found) > len(residue_indices):  # skip insertions
+                    numbers[col] = Counter(found).most_common(1)[0][0]
+            if len(set(numbers.values())) != len(numbers):
+                raise ValueError(
+                    "Two fingerprint rows got the same residue number; "
+                    "use residue_numbers=False and check the alignment."
+                )
+            n_left_out = len(residue_indices[0]) - len(numbers)
+            if n_left_out:
+                print(
+                    f"! Note: {n_left_out} position(s) that fewer than half of the "
+                    f"structures have (insertions) were left out"
+                )
+            residue_indices = [{numbers[c]: m[c] for c in numbers} for m in residue_indices]
         # TODO: Some boolean paths are not covered here! Provide errors or implement missing path.
         fingerprints = []
         for structure, indices in zip(structures, residue_indices):
