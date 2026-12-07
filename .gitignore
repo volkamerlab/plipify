@@ -1,3 +1,5 @@
+.pptx
+.ppt
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -119,3 +121,9 @@ fragalysis-new.ipynb
 fragalysis-old-w-sort.ipynb
 fragalysis-old.ipynb
 projects/01/Mpro/
+# pixi environments
+.pixi/
+
+# Claude Code (local settings and project skills)
+.claude/
+.claude/settings.local.json

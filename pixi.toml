@@ -1,0 +1,58 @@
+[workspace]
+name = "plipify"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+# Everything needed to run plipify and projects/01 (fragalysis.ipynb, xchem.ipynb,
+# muscle-alignment-explained.ipynb). Non-Python tools (muscle, reduce) come from
+# conda channels, which is why this is a pixi environment rather than a uv one.
+
+[dependencies]
+python = "3.11.*"
+# PLIP and its chemistry backend
+plip = "3.0.*"
+openbabel = ">=3.1"
+# command-line tools called by plipify and the notebooks
+muscle = ">=5.1"         # calculate_indices_mapping uses the MUSCLE 5 `-align` syntax
+reduce = ">=4.15"         # bioconda; protonates the structures (ambertools 26 no longer ships it)
+# used by plipify
+biopython = "*"
+mdanalysis = "*"
+numpy = "*"
+pandas = "*"
+matplotlib-base = "*"
+seaborn = "*"
+plotly = "*"
+tqdm = "*"
+nglview = ">=3"
+ipywidgets = "*"
+pymol-open-source = "*"
+# xchem.ipynb
+rdkit = "*"
+# notebooks
+jupyterlab = "*"
+ipykernel = "*"
+# tests
+pytest = "*"
+pytest-cov = "*"
+
+[pypi-dependencies]
+plipify = { path = ".", editable = true }
+
+[tasks]
+lab = "jupyter lab"
+test = "pytest plipify/tests"
+# Write projects/01/docs/README-expanded.md: the README with every collapsible section open. Rerun after editing the README.
+readme = "python devtools/expand_readme.py projects/01/README.md projects/01/docs/README-expanded.md"
+# Register this environment as a Jupyter kernel ("Python (plipify-pixi)") for VS Code.
+# The kernel starts the env's Python directly, so it gets the env's PATH (muscle, reduce)
+# and PYTHONHASHSEED written into its kernel.json instead of from pixi's activation.
+kernel = """python -m ipykernel install --user --name plipify-pixi --display-name "Python (plipify-pixi)" \
+  --env PATH "$PIXI_PROJECT_ROOT/.pixi/envs/default/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+  --env CONDA_PREFIX "$PIXI_PROJECT_ROOT/.pixi/envs/default" \
+  --env PYTHONHASHSEED 0"""
+
+[activation.env]
+# PLIP's choice between equally good hydrogen bonds depends on Python's hash seed,
+# so a fixed seed makes interaction counts identical between runs (Solved issue S5 in projects/01/README.md).
+PYTHONHASHSEED = "0"

@@ -123,3 +123,73 @@ def test_rows_are_residue_numbers_after_insertion():
 def test_alignment_columns_kept_on_request():
     """FAIL if residue_numbers=False no longer gives the alignment columns (1-7)."""
     assert list(_fp(residue_numbers=False).index) == [1, 2, 3, 4, 5, 6, 7]
+
+
+# Option B: number the rows by a reference structure (same _WITH_HOMOLOG example)
+
+
+def _seq_indices(structures, **kwargs):
+    """Mapping as {key: [seq_index per structure]} for the given options."""
+    mappings = InteractionFingerprint.calculate_indices_mapping(list(structures), **kwargs)
+    return {key: [m[key]["seq_index"] for m in mappings] for key in mappings[0]}
+
+
+def test_reference_keys_are_residue_numbers():
+    """
+    reference=1 (wt0): keys are wt0's residue numbers 1-6, the insertion column
+    is left out, and the homologue maps to its own residues (T is its residue 4).
+
+    FAIL if a key is not a wild-type residue number, or a residue is shifted.
+    """
+    cols = _seq_indices(_WITH_HOMOLOG, reference=1)
+    assert list(cols) == [1, 2, 3, 4, 5, 6]
+    assert cols[3] == [4, 3, 3, 3]  # T: homologue residue 4, wild-type residue 3
+    assert cols[6] == [7, 6, 6, 6]  # W
+
+
+def test_reference_by_identifier():
+    """FAIL if a reference given by name is not used like the same position."""
+    assert _seq_indices(_WITH_HOMOLOG, reference="wt0") == _seq_indices(_WITH_HOMOLOG, reference=1)
+
+
+def test_auto_reference_skips_structure_with_insertion():
+    """
+    reference="auto" must not pick the homologue, even though it is listed first
+    and matches the consensus at every kept column (including its own insertion).
+
+    FAIL if the keys follow the homologue's numbering (1-7) instead of wild type (1-6).
+    """
+    cols = _seq_indices(_WITH_HOMOLOG, reference="auto")
+    assert list(cols) == [1, 2, 3, 4, 5, 6]
+    assert cols[3] == [4, 3, 3, 3]
+
+
+def test_reference_homologue_keeps_its_numbering():
+    """
+    Choosing the homologue keys the mapping by its numbering (1-7), and wild type
+    has nothing at its residue 3 (the extra G).
+
+    FAIL if the structure object is not accepted or numbering is not the homologue's.
+    """
+    cols = _seq_indices(_WITH_HOMOLOG, reference=_WITH_HOMOLOG[0])
+    assert list(cols) == [1, 2, 3, 4, 5, 6, 7]
+    assert cols[3] == [3, None, None, None]
+
+
+def test_reference_unknown_raises():
+    """FAIL if a reference that is not one of the structures is silently accepted."""
+    with pytest.raises(ValueError):
+        _seq_indices(_WITH_HOMOLOG, reference=FakeStructure("other", "MKTAYW"))
+    with pytest.raises(ValueError):
+        _seq_indices(_WITH_HOMOLOG, reference="wt")  # matches wt0, wt1 and wt2
+
+
+def test_fingerprint_rows_follow_reference():
+    """
+    calculate_fingerprint(reference=...) numbers the rows like the reference;
+    with the homologue as reference the rows are 1-7.
+
+    FAIL if the reference is ignored (majority numbering would give 1-6).
+    """
+    assert list(_fp(reference="wt0").index) == [1, 2, 3, 4, 5, 6]
+    assert list(_fp(reference="homolog").index) == [1, 2, 3, 4, 5, 6, 7]
