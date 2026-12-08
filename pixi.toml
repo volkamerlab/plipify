@@ -42,8 +42,6 @@ plipify = { path = ".", editable = true }
 [tasks]
 lab = "jupyter lab"
 test = "pytest plipify/tests"
-# Write projects/01/docs/README-expanded.md: the README with every collapsible section open. Rerun after editing the README.
-readme = "python devtools/expand_readme.py projects/01/README.md projects/01/docs/README-expanded.md"
 # Register this environment as a Jupyter kernel ("Python (plipify-pixi)") for VS Code.
 # The kernel starts the env's Python directly, so it gets the env's PATH (muscle, reduce)
 # and PYTHONHASHSEED written into its kernel.json instead of from pixi's activation.
@@ -54,5 +52,5 @@ kernel = """python -m ipykernel install --user --name plipify-pixi --display-nam
 
 [activation.env]
 # PLIP's choice between equally good hydrogen bonds depends on Python's hash seed,
-# so a fixed seed makes interaction counts identical between runs (Solved issue S5 in projects/01/README.md).
+# so a fixed seed makes interaction counts identical between runs (Solved issue S5 in projects/01/docs/technical-readme.md).
 PYTHONHASHSEED = "0"

@@ -22,6 +22,10 @@ This directory contains the files to setup the Conda environment for testing pur
 * `conda-envs`: directory containing the YAML file(s) which fully describe Conda Environments, their dependencies, and those dependency provenance's
   * `test_env.yaml`: Simple test environment file with base dependencies. Channels are not specified here and therefore respect global Conda configuration
   
+### pixi environment
+
+* `pixi-tasks.md`: what the pixi tasks in `pixi.toml` (`lab`, `test`, `kernel`) do and when to run them
+
 ### Additional Scripts:
 
 This directory contains OS agnostic helper scripts which don't fall in any of the previous categories
