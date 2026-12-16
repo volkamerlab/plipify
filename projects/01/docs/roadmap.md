@@ -97,7 +97,7 @@ import plipify
 
 result = plipify.run(   # hypothetical function
     data_source="data/Mpro/aligned",     # or a Zenodo DOI, a Fragalysis target or a list of PDB IDs
-    file_list="20220124_Mprodata.txt",   # pin the dataset [K14]
+    file_list="20220124_Mprodata.txt",   # pin the dataset [K13]
     outputs=["csv", "heatmap", "pdb"],
     out_dir="output/Mpro",
     # Defaults, which need not be passed:
@@ -136,7 +136,7 @@ Only the `data_source` is required. Every other flag has a default taken from `f
 | Analysis | `analysis` | `"one-protein"` | Which project's workflow to run: `"one-protein"`, `"one-ligand"` or `"pdb-statistics"` (see above) |
 | Data | `data_source` | required | Where the structures come from: a local folder, a Zenodo archive, a Fragalysis target or a list of PDB IDs |
 | | `ligand_name` | `"LIG"` | Which residue name is the ligand. Fragalysis and XChem files always call it `LIG`, so their users never set it. It is still needed as a filter, because the files also hold DMSO (`DMS`, in 557 of 587 Mpro files), chloride and buffer molecules that PLIP would otherwise treat as ligands. Other sources need it set: PDB entries use the ligand's own code (e.g. `STU` in project 02) |
-| | `file_list` | none | A list of files that pins the dataset to a snapshot [K14] |
+| | `file_list` | none | A list of files that pins the dataset to a snapshot [K13] |
 | | `include`, `exclude` | none | Patterns to keep or drop structures, e.g. `exclude="Mpro-z*"` |
 | Preparation | `chains` | `"ligand"` | Keep only the ligand-bearing chain, or `"all"` chains so contacts with the second chain count [K1] |
 | | `protonate` | `"reduce"` | `"reduce"`, PLIP's own OpenBabel protonation, or `None` for files that already have hydrogens [K2] |
@@ -160,6 +160,6 @@ To make every run traceable, `result.report` would save, next to the outputs:
 
 - the counts from [Results](technical-readme.md#from-structures-to-one-fingerprint): structures in, skipped (and why), used, positions, interactions and hotspots,
 - the reference that `"auto"` picked and the columns left out,
-- the tool versions (`plip`, `muscle`, `reduce`, `plipify`) and the seed [K13],
+- the tool versions (`plip`, `muscle`, `reduce`, `plipify`) and the seed [S7],
 - every flag value, so the run can be repeated exactly.
 

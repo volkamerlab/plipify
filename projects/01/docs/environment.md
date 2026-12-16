@@ -15,7 +15,7 @@ It provides:
 - **Visualization:** PyMOL (open source), NGLView and RDKit (for `xchem.ipynb`).
 - **Notebooks and tests:** Jupyter Lab and pytest.
 - **`plipify` itself:** installed in editable mode, so changes to `plipify/` apply without reinstalling.
-- **A fixed hash seed:** `PYTHONHASHSEED=0`, which removes most but not all of PLIP's run-to-run variation [S5], [K15].
+- **A fixed hash seed:** `PYTHONHASHSEED=0`, which removes most but not all of PLIP's run-to-run variation [S5], [K14].
 
 Only `linux-64` is configured.
 
@@ -28,13 +28,13 @@ Only `linux-64` is configured.
 3. **Build `reduce` from source:** use [rlabduke/reduce](https://github.com/rlabduke/reduce) with CMake, and put it on `PATH`.
 4. **Note that these two tools are not pinned:** uv only manages <u>***Python***</u> packages, so `uv.lock` cannot record MUSCLE or `reduce`. Each machine can end up with a different version.
 
-The existing uv `.venv` works on this machine only because of steps 2 and 3. It uses `/usr/bin/muscle` 5.2 and a `reduce` 4.16 built in `/usr/local/bin`, while pixi has MUSCLE 5.3 and `reduce` 4.15 [K13].
+Until 2026-12-15 this repository also had a uv `.venv`, set up with steps 2 and 3 (MUSCLE 5.2 and `reduce` 4.16 from the system, where pixi has 5.3 and 4.15). It and the system tools have been removed, so pixi is now the only environment [S7].
 
 ## The tasks: what each `pixi run` does
 
 **Where the code is.** Every task is one entry under `[tasks]` in [`pixi.toml`](../../../pixi.toml) (lines 42–53 at the time of writing), so the exact command each one runs is readable in that file and versioned with the repository. `pixi task list` prints them, and `pixi run --help` shows how to pass extra arguments. Nothing is hidden in a shell alias or a CI script. [`devtools/pixi-tasks.md`](../../../devtools/pixi-tasks.md) is the same list from the repository's side, for tasks that are not specific to project 01.
 
-**Why tasks and not plain commands.** A task runs with the environment activated: `muscle`, `reduce`, PyMOL and the right Python come from `.pixi/envs/default/` without anyone activating anything by hand, and `PYTHONHASHSEED=0` (`[activation.env]`) is set, which is what keeps PLIP's counts identical between runs [S5]. A notebook started any other way can silently use the system MUSCLE and give different numbers [K13]. Tasks also run from the repository root whatever folder you are in, so paths such as `plipify/tests` always resolve. pixi supports more than this repository uses — `depends-on` chains, `cwd`, per-task `env`, `args`, and `inputs`/`outputs` for caching: see [pixi's task documentation](https://pixi.prefix.dev/latest/workspace/advanced_tasks/).
+**Why tasks and not plain commands.** A task runs with the environment activated: `muscle`, `reduce`, PyMOL and the right Python come from `.pixi/envs/default/` without anyone activating anything by hand, and `PYTHONHASHSEED=0` (`[activation.env]`) is set, which is what keeps PLIP's counts identical between runs [S5]. A notebook started any other way does not find `muscle` or `reduce` and has no fixed seed [S7]. Tasks also run from the repository root whatever folder you are in, so paths such as `plipify/tests` always resolve. pixi supports more than this repository uses — `depends-on` chains, `cwd`, per-task `env`, `args`, and `inputs`/`outputs` for caching: see [pixi's task documentation](https://pixi.prefix.dev/latest/workspace/advanced_tasks/).
 
 ### `pixi install`
 
@@ -58,11 +58,11 @@ Registers the environment as a Jupyter kernel for VS Code; see [the next section
 
 ## The VS Code Jupyter kernel
 
-`pixi run lab` needs no setup. VS Code runs notebooks on a **Jupyter kernel**, so the pixi environment has to be registered as one, because the environment is only fully set up when Python starts through `pixi run`. Started any other way, the pixi Python silently falls back to the system `muscle` and `reduce` and has no fixed seed.
+`pixi run lab` needs no setup. VS Code runs notebooks on a **Jupyter kernel**, so the pixi environment has to be registered as one, because the environment is only fully set up when Python starts through `pixi run`. Started any other way, the pixi Python does not find `muscle` and `reduce` and has no fixed seed.
 
 `pixi run kernel` writes `~/.local/share/jupyter/kernels/plipify-pixi/kernel.json`. The kernel starts the environment's Python directly and sets three variables, the same ones `pixi run` sets: `PATH` with the environment first (for `muscle` and `reduce`), `CONDA_PREFIX` and `PYTHONHASHSEED=0`. The file contains absolute paths, so run `pixi run kernel` again if you move the repository.
 
-In the VS Code kernel picker, registered kernels are not shown in the first list, which only has the Python environments VS Code found itself (`.venv`, `base`, `default`). Don't pick `.venv` (the old uv environment), and don't pick `default (.pixi/envs/default/bin/python)` either: that one may start the pixi Python without the environment set up. The menu path is in the [project README](../README.md#usage), under "Run it in VS Code instead".
+In the VS Code kernel picker, registered kernels are not shown in the first list, which only has the Python environments VS Code found itself (`base`, `default`). Don't pick `default (.pixi/envs/default/bin/python)`: that one may start the pixi Python without the environment set up. The menu path is in the [project README](../README.md#usage), under "Run it in VS Code instead".
 
 The file it writes, with this clone's paths:
 
@@ -103,13 +103,13 @@ reduce : /path/to/plipify/.pixi/envs/default/bin/reduce reduce.4.15.250408
 PYTHONHASHSEED: 0
 ```
 
-So the kernel is right when `python`, `muscle` and `reduce` are all under `.pixi/envs/default/`, `PYTHONHASHSEED` is `0`, and `plipify` points to this repository's `plipify/` folder. `/usr/bin/muscle` means the kernel is not using the environment.
+So the kernel is right when `python`, `muscle` and `reduce` are all under `.pixi/envs/default/`, `PYTHONHASHSEED` is `0`, and `plipify` points to this repository's `plipify/` folder. `muscle` missing (`None`) or anywhere outside `.pixi/` means the kernel is not using the environment.
 
 ## A container
 
 > **Built and smoke-tested on 2026-12-08.** [`Dockerfile`](../../../Dockerfile) and `.dockerignore` at the repository root, written from [pixi's container guide](https://pixi.prefix.dev/latest/deployment/container/). The image is **3.71 GB**. Inside it, `pytest plipify/tests` gives 12 passed; `muscle` and `reduce` resolve to `/app/.pixi/envs/default/bin/`; `PYTHONHASHSEED` is `0`; and `pymol`, `nglview` and `plipify` all import. Not yet checked: a full notebook run in the container, and whether the PyMOL figure cells render headless.
 
-pixi already pins every package, so a container adds reproducibility in one further respect: it also fixes the operating system and the C libraries underneath them, and it removes the "works because this machine happens to have MUSCLE 5.2 in `/usr/bin`" class of problem [K13] for anyone who has no pixi.
+pixi already pins every package, so a container adds reproducibility in one further respect: it also fixes the operating system and the C libraries underneath them, and it removes the "works because this machine happens to have MUSCLE 5.2 in `/usr/bin`" class of problem [S7] for anyone who has no pixi.
 
 The draft is the multi-stage build pixi recommends:
 

@@ -121,14 +121,14 @@ VS Code starts its own Jupyter, which does not know about pixi, so the environme
 4. **Click the kernel name** in the top right of the notebook (it may say *Select Kernel*).
 5. **Choose** *Select Another Kernel… → Jupyter Kernel… → **Python (plipify-pixi)***.
 
-   This is the step to get right. Registered kernels are **not** in the first list you see — that one holds only the Python installations VS Code found by itself. Don't pick `.venv`, `base` or `default (.pixi/envs/default/bin/python)`; none of them set up the environment properly.
+   This is the step to get right. Registered kernels are **not** in the first list you see — that one holds only the Python installations VS Code found by itself. Don't pick `base` or `default (.pixi/envs/default/bin/python)`; none of them set up the environment properly.
 
 6. **Run every cell:** *Run All* in the toolbar.
 7. **Check the output,** as described in [What a correct run looks like](#what-a-correct-run-looks-like).
 
 You only register the kernel once per clone. After that, step 1 is unnecessary — but run it again if you move or rename the repository, because the kernel stores absolute paths.
 
-If a run misbehaves, or `muscle` turns out to be `/usr/bin/muscle`, check the kernel with the cell in the technical README: [the VS Code Jupyter kernel](docs/environment.md#the-vs-code-jupyter-kernel).
+If a run misbehaves, or `muscle` is not found or is not under `.pixi/`, check the kernel with the cell in the technical README: [the VS Code Jupyter kernel](docs/environment.md#the-vs-code-jupyter-kernel).
 
 </details>
 
@@ -141,7 +141,7 @@ If a run misbehaves, or `muscle` turns out to be `/usr/bin/muscle`, check the ke
 
 The cell *Generate interaction fingerprint* is the one to watch. It should report **558 structures** aligned, the reference `Mpro-x0771_0A` and **3 positions left out** (columns 156, 306 and 307). Two cells later, the hotspot table should have **19 rows**, with **GLU166 = 785** interactions at the top.
 
-Individual cells can differ by one or two from a previous run, even on the same machine: PLIP's choice between a hydrogen bond and a water bridge is not fully deterministic. The residues, their order and the totals above are stable; see [K15](docs/technical-readme.md#known-issues) if you need an exactly reproducible number.
+Individual cells can differ by one or two from a previous run, even on the same machine: PLIP's choice between a hydrogen bond and a water bridge is not fully deterministic. The residues, their order and the totals above are stable; see [K14](docs/technical-readme.md#known-issues) if you need an exactly reproducible number.
 
 <details>
 <summary>What that cell prints</summary>

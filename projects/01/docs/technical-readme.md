@@ -99,7 +99,7 @@ The steps follow `fragalysis.ipynb`. Every `plipify` call is named with the modu
 
 - **Download:** the Mpro archive (`Mpro.zip`, ~4.1 GB) comes from Zenodo (see [Data](#data)). The original Fragalysis download link has returned a 502 error since October 2021 [S4]. The notebook skips the download if the PDBs are already in `data/Mpro/aligned/`.
 - **Structures:** each crystal is a prealigned PDB, `data/Mpro/aligned/<crystal>/<crystal>_bound.pdb`, with the ligand named `LIG`.
-- **Pinning the dataset:** the archive keeps growing, so only the files listed in `20220124_Mprodata.txt` are used [K14].
+- **Pinning the dataset:** the archive keeps growing, so only the files listed in `20220124_Mprodata.txt` are used [K13].
 
 ### 2. Prepare the structures*
 
@@ -208,7 +208,7 @@ The structures come from the **Fragalysis Mpro example data** of Diamond Light S
 
 These results come from a full run of `fragalysis.ipynb` in the pixi environment (MUSCLE 5.3, `PYTHONHASHSEED=0`) on **2026-12-08**. All figures and CSVs in [`figures/results/`](../figures/results) come from that run.
 
-**The run before it, on 2026-12-06, did not give exactly the same counts** [K15]. Same environment, same seed, and the 587 protonated input files untouched since 2026-11-02, so the inputs were identical:
+**The run before it, on 2026-12-06, did not give exactly the same counts** [K14]. Same environment, same seed, and the 587 protonated input files untouched since 2026-11-02, so the inputs were identical:
 
 | | 2026-12-06 | 2026-12-08 (recorded here) |
 |---|---|---|
@@ -355,9 +355,8 @@ Open problems, all in one place. Problems already fixed are under [Solved issues
 | **[K10]** | Argmax numbering follows the largest group | None: `fragalysis.ipynb` uses `reference` instead |
 | **[K11]** | The PyMOL camera view is hard-coded for Mpro | Figures only; must be redone for another target |
 | **[K12]** | The representative ligand is mislabelled in the notebook | Wording only |
-| **[K13]** | Tool versions differ between the pixi and uv environments | None in pixi; the uv `.venv` can differ |
-| **[K14]** | The dataset is pinned to the 2022-01-24 file list | Deliberate: newer structures are ignored |
-| **[K15]** | Counts move by one or two between runs, seed fixed | 1 interaction in 2,697 between two runs |
+| **[K13]** | The dataset is pinned to the 2022-01-24 file list | Deliberate: newer structures are ignored |
+| **[K14]** | Counts move by one or two between runs, seed fixed | 1 interaction in 2,697 between two runs |
 
 The detail, grouped by how much each tier matters:
 
@@ -408,9 +407,8 @@ Mpro is almost invariant, so these barely change its fingerprint. With more vari
 - **[K10] Argmax numbering follows the largest group.** `fragalysis.ipynb` uses `reference` instead, so this only matters with `residue_numbers=True`. In a dataset that mixes numbering conventions, row labels follow whichever group is largest. If two rows get the same number, `calculate_fingerprint` raises an error.
 - **[K11] The PyMOL camera view is hard-coded** for the prealigned Mpro structures, so it has to be redone for another target.
 - **[K12] The representative ligand is mislabelled.** The notebook calls the `Mpro-P1788_0A` ligand "the methoxy lead compound", but its SMILES (`Mpro-P1788_0A_smiles.txt`) has no methoxy group: it is a chloro-tetrahydroisoquinoline carboxamide of isoquinoline with a cyanocyclopropyl sulfonamide. <!-- TODO: fix the label in fragalysis.ipynb, or confirm which compound was meant. -->
-- **[K13] Tool versions differ between environments.** The uv `.venv` uses MUSCLE 5.2 and `reduce` 4.16 from the system, while pixi has MUSCLE 5.3 and `reduce` 4.15. Different `reduce` versions can protonate slightly differently, so results may not match exactly between the two. Using the pixi environment avoids this.
-- **[K14] The dataset is pinned to the 2022-01-24 file list.** Newer Mpro structures in the archive are ignored. This is deliberate, for reproducibility.
-- **[K15] Counts still move by one or two between runs,** even with `PYTHONHASHSEED=0` and identical inputs [S5]. Measured over the 2026-12-06 and 2026-12-08 runs: 2,697 vs. 2,696 interactions, and 64 vs. 65 interacting positions, as one donor and one acceptor hydrogen bond were counted as a water bridge instead ([Results](#from-structures-to-one-fingerprint)). It changes no hotspot and no conclusion, 0.04% of the total, but it means a published number should be quoted from a named run rather than described as *the* count. The remaining source has not been found; the likely candidate is an ordering inside PLIP that does not depend on string hashing, such as iteration over sets of objects, whose order follows memory addresses. <!-- TODO: confirm by running PLIP twice on just Mpro-x0397_0A and diffing its water-bridge and hydrogen-bond lists. -->
+- **[K13] The dataset is pinned to the 2022-01-24 file list.** Newer Mpro structures in the archive are ignored. This is deliberate, for reproducibility.
+- **[K14] Counts still move by one or two between runs,** even with `PYTHONHASHSEED=0` and identical inputs [S5]. Measured over the 2026-12-06 and 2026-12-08 runs: 2,697 vs. 2,696 interactions, and 64 vs. 65 interacting positions, as one donor and one acceptor hydrogen bond were counted as a water bridge instead ([Results](#from-structures-to-one-fingerprint)). It changes no hotspot and no conclusion, 0.04% of the total, but it means a published number should be quoted from a named run rather than described as *the* count. The remaining source has not been found; the likely candidate is an ordering inside PLIP that does not depend on string hashing, such as iteration over sets of objects, whose order follows memory addresses. <!-- TODO: confirm by running PLIP twice on just Mpro-x0397_0A and diffing its water-bridge and hydrogen-bond lists. -->
 
 ## Solved issues
 
@@ -436,11 +434,14 @@ Problems found in earlier versions of the project, and how they were fixed.
     - `Mpro-z2q6g_0B` gains or loses a Q189 hydrogen bond (acceptor).
 
     Runs with the same seed gave identical counts.
-  - *Fix:* the pixi environment sets `PYTHONHASHSEED=0` (`[activation.env]` in `pixi.toml`), so every `pixi run` and its kernels start from the same seed. This is set only in pixi: the uv `.venv` does not set it.
-  - *Partly solved only.* Two full runs in the same environment, with the same seed and byte-identical inputs, still differed by one interaction in 2,697 (2026-12-06 and 2026-12-08, see [Results](#from-structures-to-one-fingerprint)). The seed fixes the ordering of string-keyed dicts and sets, which was the variation measured above, but not every ordering PLIP depends on. Tracked as [K15].
+  - *Fix:* the pixi environment sets `PYTHONHASHSEED=0` (`[activation.env]` in `pixi.toml`), so every `pixi run` and its kernels start from the same seed.
+  - *Partly solved only.* Two full runs in the same environment, with the same seed and byte-identical inputs, still differed by one interaction in 2,697 (2026-12-06 and 2026-12-08, see [Results](#from-structures-to-one-fingerprint)). The seed fixes the ordering of string-keyed dicts and sets, which was the variation measured above, but not every ordering PLIP depends on. Tracked as [K14].
 - **[S6] MUSCLE took 9–13 minutes for 558 structures.**
   - *Problem:* every run of `fragalysis.ipynb` realigned all 558 sequences, and `fragalysis.ipynb` has no cache.
-  - *Fix:* MUSCLE 5.3, in the pixi environment, removes duplicate sequences before aligning. Only 24 of the 558 sequences are unique, so the alignment takes about 1 second. The uv `.venv` still calls the system MUSCLE 5.2, which has no de-duplication and remains slow.
+  - *Fix:* MUSCLE 5.3, in the pixi environment, removes duplicate sequences before aligning. Only 24 of the 558 sequences are unique, so the alignment takes about 1 second.
+- **[S7] Tool versions differed between the pixi and uv environments.**
+  - *Problem:* the project also had a uv `.venv`, which used the system MUSCLE 5.2 (`/usr/bin/muscle`) and a `reduce` 4.16 built in `/usr/local/bin`, while pixi has MUSCLE 5.3 and `reduce` 4.15. Different `reduce` versions can protonate slightly differently, and MUSCLE 5.2 does not de-duplicate [S6], so counts and run time depended on which environment ran the notebook.
+  - *Fix:* on 2026-12-15 the uv `.venv` and the system copies of MUSCLE and `reduce` were removed, and the project 02 dependencies were added to `pixi.toml`. pixi is now the only environment, so a notebook started outside it stops with `muscle` or `reduce` not found instead of quietly using other versions.
 
 ## Open questions
 
