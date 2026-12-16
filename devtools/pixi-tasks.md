@@ -9,6 +9,7 @@ Run every task from the repository root. Only `linux-64` is configured.
 | Task | Runs | Use it to | When |
 |---|---|---|---|
 | `pixi run lab` | `jupyter lab` | Open the notebooks in JupyterLab | Whenever you work in the browser |
+| `pixi run lab-remote` | `devtools/scripts/lab-tailscale.sh` | Open JupyterLab from another computer over Tailscale | When working on this machine remotely |
 | `pixi run test` | `pytest plipify/tests` | Run the library's tests | After changing `plipify/` |
 | `pixi run kernel` | `python -m ipykernel install --user --name plipify-pixi ...` | Register the environment as a Jupyter kernel for VS Code | Once, and again if the repository moves |
 
@@ -27,6 +28,12 @@ Each task starts with the environment activated, which means:
 ### `lab`
 
 Starts JupyterLab and opens it in the browser. Notebooks opened from there run in the environment with no further setup. Stop it with `Ctrl+C` in the terminal.
+
+### `lab-remote`
+
+Starts JupyterLab on this machine's Tailscale address only (not on the LAN or the internet) and prints two URLs to open on another computer in the same tailnet: one with the Tailscale IP and one with the MagicDNS name (e.g. `box.<tailnet>.ts.net`). Each URL carries a new random token, so a run without the token is refused. The port is 8888; choose another with `PORT=8890 pixi run lab-remote`. If the port is taken, the task stops with an error instead of moving to another port, so the printed URL is always correct. Stop it with `Ctrl+C`.
+
+Needs `tailscale` installed and up on this machine (`tailscale status`).
 
 ### `test`
 

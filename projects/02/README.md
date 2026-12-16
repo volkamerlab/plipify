@@ -74,4 +74,4 @@ These need a domain expert, and the answers can change the results:
 - **Robustness:** check whether the hotspots hold with other structure choices, thresholds and protonation methods.
 - **Selectivity interpretation:** connect the variable positions to the residues found there, e.g. the gatekeeper size or the DFG state.
 - **Other protein families** that have a common pocket numbering, beyond kinases.
-- **Reproducibility:** save the KLIFS data snapshot, add `opencadd` to the pixi environment (it is not in `pixi.toml` yet), and move the reusable steps (KLIFS cleanup, structure selection, per-kinase fingerprints) into `plipify` with tests.
+- **Reproducibility:** save the KLIFS data snapshot, and move the reusable steps (KLIFS cleanup, structure selection, per-kinase fingerprints) into `plipify` with tests.

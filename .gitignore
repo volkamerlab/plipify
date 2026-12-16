@@ -127,3 +127,5 @@ projects/01/Mpro/
 # Claude Code (local settings and project skills)
 .claude/
 .claude/settings.local.json
+projects/02/project02-executive-summary.pdf
+projects/02/project02-main-executive-summary.pdf

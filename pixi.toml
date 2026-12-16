@@ -3,9 +3,9 @@ name = "plipify"
 channels = ["conda-forge", "bioconda"]
 platforms = ["linux-64"]
 
-# Everything needed to run plipify and projects/01 (fragalysis.ipynb, xchem.ipynb,
-# muscle-alignment-explained.ipynb). Non-Python tools (muscle, reduce) come from
-# conda channels, which is why this is a pixi environment rather than a uv one.
+# Everything needed to run plipify, projects/01 (fragalysis.ipynb, xchem.ipynb,
+# muscle-alignment-explained.ipynb) and projects/02 (main.ipynb, klifs-one-ligand.ipynb).
+# Non-Python tools (muscle, reduce) come from conda channels.
 
 [dependencies]
 python = "3.11.*"
@@ -29,6 +29,10 @@ ipywidgets = "*"
 pymol-open-source = "*"
 # xchem.ipynb
 rdkit = "*"
+# projects/02: opencadd.databases.klifs needs these, but opencadd does not declare them
+bravado = "*"
+biopandas = "*"
+requests = "*"
 # notebooks
 jupyterlab = "*"
 ipykernel = "*"
@@ -38,9 +42,13 @@ pytest-cov = "*"
 
 [pypi-dependencies]
 plipify = { path = ".", editable = true }
+# projects/02 (KLIFS access). The conda-forge build (1.0.1, 2022) predates this commit.
+opencadd = { git = "https://github.com/volkamerlab/opencadd.git", rev = "57eafc2d4bd1970742773fbd40764fc47dc480e0" }
 
 [tasks]
 lab = "jupyter lab"
+# JupyterLab on this machine's Tailscale address; prints a URL to open from another computer on the tailnet.
+lab-remote = "bash devtools/scripts/lab-tailscale.sh"
 test = "pytest plipify/tests"
 # Register this environment as a Jupyter kernel ("Python (plipify-pixi)") for VS Code.
 # The kernel starts the env's Python directly, so it gets the env's PATH (muscle, reduce)
