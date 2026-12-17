@@ -6,6 +6,7 @@ Factories that take a Structure or multiple structures and produce
 an interaction fingerprint.
 
 """
+
 import subprocess
 from collections import defaultdict, Counter
 from tempfile import TemporaryDirectory
@@ -13,8 +14,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from Bio.AlignIO.FastaIO import MultipleSeqAlignment, Seq, SeqRecord
-from Bio.AlignIO import write as write_alignment, read as read_alignment
+from Bio.AlignIO.FastaIO import Seq, SeqRecord
+from Bio.AlignIO import read as read_alignment
+from Bio.SeqIO import write as write_sequences
 
 from .core import ProteinResidue
 
@@ -41,9 +43,28 @@ class InteractionFingerprint:
             "metal",
             "covalent",
         ),
+        split_backbone_sidechain_hbonds=False,
     ):
         self.indices = None
+        self.split_backbone_sidechain_hbonds = split_backbone_sidechain_hbonds
         self.interaction_types = interaction_types
+
+    def count_interactions_with_hbond_split(self, residue):
+        """
+        The purpose of this function is to enable the split of sidechain and backbone hydrogen bonds
+        """
+        interaction_types = []
+        for interaction in residue.interactions:
+            int_type = interaction.shorthand
+            if int_type == "hbond-don" or int_type == "hbond-acc":
+                sidechain = interaction.interaction["SIDECHAIN"]
+                if sidechain:
+                    int_type += "-sc"
+                else:
+                    int_type += "-bb"
+            interaction_types.append(int_type)
+        counter = Counter(interaction_types)
+        return counter
 
     def calculate_fingerprint(
         self,
@@ -55,6 +76,9 @@ class InteractionFingerprint:
         remove_non_interacting_residues=False,
         remove_empty_interaction_types=False,
         ensure_same_sequence=True,
+        min_consensus=0.9,
+        residue_numbers=True,
+        reference=None,
     ):
         """
         Cumulative interaction fingerprint for one or multiple structures.
@@ -82,16 +106,81 @@ class InteractionFingerprint:
         ensure_same_sequence : bool
             if true, check that all residues are identical for each position
             across structures. Only meaningful if cumulative=True
+        min_consensus : float
+            passed to `self.calculate_indices_mapping` when `residue_indices`
+            is not provided; ignored otherwise
+        residue_numbers : bool
+            if True (default), number the rows by the residue number most
+            structures have at each position, so they match PDB numbering in
+            the plots and PDB/PyMOL output. Positions that fewer than half of
+            the structures have (insertions) are left out.
+            If False, rows are numbered by alignment column, as before. Column
+            numbers drift away from residue numbers after an insertion.
+        reference : None, "auto", int, str or Structure
+            if given, number the rows by the residues of one reference structure
+            instead of by the majority (see `calculate_indices_mapping`); this
+            replaces `residue_numbers`. Only used when `residue_indices` is not
+            provided.
         """
+        # Row numbering: `reference` and `residue_numbers` decide which mode runs.
+        # - reference given: Option B, reference numbering. calculate_indices_mapping
+        #   returns dicts already keyed by the reference's residue numbers, and
+        #   Option A below is skipped.
+        # - reference=None, residue_numbers=True (default): Option A, argmax numbering.
+        #   The mapping comes back keyed by alignment column and Option A below
+        #   re-keys it by the most common residue number.
+        # - reference=None, residue_numbers=False: no re-keying, rows stay MUSCLE
+        #   alignment columns (the legacy behaviour).
+        # If you pass your own `residue_indices`, no mapping is built here; Option A
+        # still re-keys it unless `reference` is set or residue_numbers=False.
         if residue_indices is None:
-            residue_indices = self.calculate_indices_mapping(structures)
-
+            residue_indices = self.calculate_indices_mapping(
+                structures, min_consensus=min_consensus, reference=reference
+            )
         if len(structures) != len(residue_indices):
             raise ValueError(
                 f"Number of residue indices mappings ({len(residue_indices)}) "
                 f"does not match number of structures ({len(structures)})"
             )
+        # Option A (default): argmax numbering, to the end of this if-block.
+        # Skipped when `reference` is given: Option B has already numbered the rows
+        # in calculate_indices_mapping, so re-keying here would number them twice.
+        if residue_numbers and reference is None and residue_indices:
+            # Re-key every mapping from alignment column to residue number.
+            # Note: the default changes to residue numbers. If you want the old
+            # behaviour to stay the default, use residue_numbers=False instead.
+            # Note: the interactions of an inserted residue are not counted. For
+            # Mpro-z5gwy that loses nothing, because the column has no interactions.
+            numbers = {}  # alignment column -> most common residue number there
+            for col in residue_indices[0]:
+                found = [
+                    m[col]["seq_index"] for m in residue_indices if m[col]["seq_index"] is not None
+                ]
+                if 2 * len(found) > len(residue_indices):  # skip insertions
+                    numbers[col] = Counter(found).most_common(1)[0][0]
+            if len(set(numbers.values())) != len(numbers):
+                raise ValueError(
+                    "Two fingerprint rows got the same residue number; "
+                    "use residue_numbers=False and check the alignment."
+                )
+            n_left_out = len(residue_indices[0]) - len(numbers)
+            if n_left_out:
+                print(
+                    f"! Note: {n_left_out} position(s) that fewer than half of the "
+                    f"structures have (insertions) were left out"
+                )
+            residue_indices = [{numbers[c]: m[c] for c in numbers} for m in residue_indices]
+        # End of Option A. Whichever mode ran, the mapping keys are now the final
+        # row labels (they become `df.index` below).
         # TODO: Some boolean paths are not covered here! Provide errors or implement missing path.
+
+        # From here on the code is the same for every numbering mode. `residue_indices`
+        # holds one dict per structure, all with the same keys in the same order.
+        # Counting uses only the dict values (which residue of each structure sits at a
+        # position); the keys are used once more, as the DataFrame's row labels.
+        # Step 1: one fingerprint per structure, one count per (position, interaction
+        # type). seq_index=None becomes a GAP with zero counts. A structure that
+        # raises an error is left out of the sum with a warning.
         fingerprints = []
         for structure, indices in zip(structures, residue_indices):
             try:
@@ -106,10 +195,13 @@ class InteractionFingerprint:
                     f"due to error `{type(e).__name__}`: {e}"
                 )
 
+        # Step 2: add up the structures' counts position by position.
         if cumulative:
             cumul_fp = self._acumulate_fingerprints(
                 fingerprints, ensure_same_sequence=ensure_same_sequence
             )
+            # Step 3: build the table, one column per interaction type and one row
+            # per position, in the order of the mapping keys.
             if labeled and as_dataframe:
                 plotdata = defaultdict(list)
                 for entry in cumul_fp:
@@ -117,6 +209,9 @@ class InteractionFingerprint:
                 df = pd.DataFrame.from_dict(
                     {k: [x.value for x in v] for (k, v) in plotdata.items()}
                 )
+                # The only place the numbering shows: the mapping keys (alignment
+                # columns, argmax residue numbers or the reference's residue numbers)
+                # become the row labels.
                 df.index = residue_indices[0].keys()
                 # change to eliminate redundant transpose
                 if remove_non_interacting_residues:
@@ -127,6 +222,9 @@ class InteractionFingerprint:
                     df = df.loc[:, (df != 0).any(axis=0)]
                 return df
 
+        # Every other combination returns the per-structure fingerprints from step 1.
+        # Note: with cumulative=True but not (labeled and as_dataframe), the summed
+        # `cumul_fp` from step 2 is thrown away here (one of the paths in the TODO above).
         return fingerprints
 
     def _acumulate_fingerprints(self, fingerprints, ensure_same_sequence=True):
@@ -191,7 +289,10 @@ class InteractionFingerprint:
         for index_kwargs in indices:
             residue = structure.get_residue_by(**index_kwargs)
             if residue:
-                counter = residue.count_interactions()
+                if self.split_backbone_sidechain_hbonds:
+                    counter = self.count_interactions_with_hbond_split(residue)
+                else:
+                    counter = residue.count_interactions()
             else:
                 # FIXME: This is a bit hacky. Let's see if we can
                 # come up with something more elegant.
@@ -213,68 +314,163 @@ class InteractionFingerprint:
         self._fingerprint = None
 
     @staticmethod
-    def calculate_indices_mapping(structures):
+    def calculate_indices_mapping(structures, min_consensus=0.9, reference=None):
         """
-        Align sequences of `structures` and provide a mapping of
-        sequence positions to alignment positions (accounting for gaps).
+        Align sequences of `structures` with MUSCLE and map every alignment
+        column to the residue each structure has at that column.
 
-        Only matching residue types are reported.
+        A column is reported when at least `min_consensus` of the structures
+        with a residue there share the same (consensus) residue type.
+        Structures with a gap, or with a non-consensus residue, at a reported
+        column get ``seq_index=None``, which is fingerprinted as a GAP.
 
         Parameters
         ----------
         structures : list of plipify.core.Structure
+        min_consensus : float
+            fraction (0-1] of structures with a residue at a column that must
+            agree on the residue type for the column to be kept. 1.0 keeps
+            only columns where all structures agree.
+        reference : None, "auto", int, str or Structure
+            what the keys of the returned dicts are.
+            None (default): 1-based alignment columns. These drift away from
+            residue numbers after an insertion.
+            Otherwise: the residue numbers of a reference structure, given as a
+            position in `structures`, the start of its identifier (e.g.
+            "Mpro-x0771_0A"), one of `structures` itself, or "auto" for the
+            structure that best matches the consensus (see `_auto_reference`).
+            Kept columns where the reference has no residue (insertions in other
+            structures, or residues unresolved in the reference) are left out,
+            with a note.
 
         Returns
         -------
-        indices : list of dict[int, int]
+        indices : list of dict[int, dict]
+            One dict per structure, all with the same keys (see `reference`).
+            Values are kwargs for ``Structure.get_residue_by``.
         """
+        # sequence() has "-" for unresolved residues, so the n-th letter
+        # of a sequence sits at seq_index (position in the string + 1)
         sequences = [s.sequence() for s in structures]
-        maxlen = max(len(s) for s in sequences)
-        # pad with ending -
-        sequences = [s if len(s) == maxlen else (s + "-" * (maxlen - len(s))) for s in sequences]
+        seq_indices = [[i + 1 for i, c in enumerate(s) if c != "-"] for s in sequences]
+        ungapped = [s.replace("-", "") for s in sequences]
 
-        identifiers = [s.identifier for s in structures]
-        records = [SeqRecord(Seq(s), id=i) for s, i in zip(sequences, identifiers)]
-        unaligned = MultipleSeqAlignment(records)
+        # positional identifiers: structure identifiers may be missing or duplicated
+        identifiers = [f"s{i}" for i in range(len(structures))]
+        records = [SeqRecord(Seq(s), id=i) for s, i in zip(ungapped, identifiers)]
 
         with TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             infile = str(tmp / "in.fasta")
             outfile = str(tmp / "out.fasta")
             logfile = str(tmp / "log.txt")
-            write_alignment(unaligned, infile, "fasta")
-            cli = f"muscle -super5 {infile} -output {outfile} -log {logfile}"
-            subprocess.call(cmd,
-                            shell=True,
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.STDOUT
-                            )
+            write_sequences(records, infile, "fasta")
+            subprocess.run(["muscle", "-align", infile, "-output", outfile, "-log", logfile])
             aligned = read_alignment(outfile, "fasta")
 
-        offset = unaligned.get_alignment_length() - aligned.get_alignment_length()
+        # muscle reorders sequences in its output
+        aligned_by_id = {record.id: str(record.seq) for record in aligned}
+        rows = [aligned_by_id[i] for i in identifiers]
+        for row, seq in zip(rows, ungapped):
+            assert row.replace("-", "") == seq, "MUSCLE altered an input sequence"
 
-        old2new = []
-        for old in unaligned:
-            new = next(n for n in aligned if n.id == old.id)
-            new = "-" * offset + new
-            old2new.append({})
-            gaps = 0
-            keep = None
-            for i in range(unaligned.get_alignment_length()):
-                oldchar = old[i]
-                newchar = new[i]
-                if oldchar == newchar:
-                    if oldchar == "-":
-                        continue
-                    old2new[-1][i + 1] = {"seq_index": i + 1, "chain": "any"}
-                    if keep is not None:
-                        old2new[-1][keep] = {"seq_index": keep + gaps, "chain": "any"}
-                        gaps = 0
-                        keep = None
-                else:
-                    keep = i + 1
-                    gaps += 1
-        return old2new
+        # for each structure, the seq_index at each alignment column (None for gaps)
+        columns = []
+        for row, indices in zip(rows, seq_indices):
+            residues = iter(indices)
+            columns.append([None if c == "-" else next(residues) for c in row])
+
+        old2new = [{} for _ in structures]
+        # for col in range(aligned.get_alignment_length()):
+        #     residue_types = {row[col] for row in rows} - {"-"}
+        #     if len(residue_types) != 1:
+        #         continue # current problem - would skip this index if there was not 100% one amino acid in this index
+
+        kept = []  # (0-based column, consensus residue) for every column kept
+        for col in range(aligned.get_alignment_length()):
+            residue_types = Counter(row[col] for row in rows if row[col] != "-")
+            if not residue_types:
+                continue
+            consensus, n_consensus = residue_types.most_common(1)[0]
+            if n_consensus / sum(residue_types.values()) < min_consensus:
+                continue
+            kept.append((col, consensus))
+            for mapping, row, structure_columns in zip(old2new, rows, columns):
+                # structures with a different residue here count as a gap for this column
+                seq_index = structure_columns[col] if row[col] == consensus else None
+                mapping[col + 1] = {"seq_index": seq_index, "chain": "any"}
+
+        # reference=None: the keys stay alignment columns. With residue_numbers=True
+        # (the default), Option A in calculate_fingerprint re-keys them afterwards.
+        if reference is None:
+            return old2new
+
+        # Option B: reference numbering, to the end of this function. Option A (argmax
+        # numbering, in calculate_fingerprint) is skipped when a reference is given.
+        # Re-key every mapping by the reference's own residue numbers.
+        # Uses the reference's unmasked numbers, so a position where the reference
+        # has a non-consensus residue still gets a number.
+        if isinstance(reference, str) and reference == "auto":
+            ref = InteractionFingerprint._auto_reference(rows, kept)
+        elif isinstance(reference, str):
+            matches = [
+                i for i, s in enumerate(structures) if (s.identifier or "").startswith(reference)
+            ]
+            if len(matches) != 1:
+                raise ValueError(
+                    f"`reference` {reference!r} matches {len(matches)} structures; "
+                    "it must match exactly one"
+                )
+            ref = matches[0]
+        elif isinstance(reference, (int, np.integer)) and not isinstance(reference, bool):
+            ref = range(len(structures))[reference]  # IndexError if out of range
+        else:
+            matches = [i for i, s in enumerate(structures) if s is reference]
+            if not matches:
+                raise ValueError(
+                    "`reference` must be None, 'auto', a position in `structures`, "
+                    "the start of an identifier, or one of `structures`"
+                )
+            ref = matches[0]
+        ref_columns = columns[ref]
+
+        print(
+            f"Fingerprint positions are numbered like the residues of "
+            f"{getattr(structures[ref], 'identifier', None) or f'structures[{ref}]'}."
+        )
+        dropped = [col for col, _ in kept if ref_columns[col] is None]
+        if dropped:
+            print(
+                f"! Note: {len(dropped)} position(s) have no residue in the reference "
+                f"(insertions in other structures, or unresolved in the reference) and "
+                f"were left out: alignment column(s) " + ", ".join(str(col + 1) for col in dropped)
+            )
+        return [
+            {ref_columns[col]: mapping[col + 1] for col, _ in kept if ref_columns[col] is not None}
+            for mapping in old2new
+        ]
+
+    @staticmethod
+    def _auto_reference(rows, kept):
+        """
+        Pick the reference structure for residue numbering: the one that has the
+        consensus residue at the most kept columns that most structures share,
+        and on a tie the fewest residues in kept columns that most structures
+        lack (insertions). The first such structure wins any remaining tie.
+
+        Counting only shared columns matters: an insertion column is often kept
+        with 100% agreement (all structures that have a residue there agree), so
+        a plain consensus count would favour a structure carrying an insertion.
+        """
+        shared = {col for col, _ in kept if 2 * sum(row[col] != "-" for row in rows) > len(rows)}
+
+        def score(row):
+            matches = sum(row[col] == consensus for col, consensus in kept if col in shared)
+            insertions = sum(row[col] != "-" for col, _ in kept if col not in shared)
+            return matches, -insertions
+
+        scores = [score(row) for row in rows]
+        return max(range(len(rows)), key=scores.__getitem__)
 
 
 class _LabeledValue:

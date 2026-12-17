@@ -1,3 +1,5 @@
+*.pptx
+*.ppt
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -107,3 +109,24 @@ ENV/
 
 projects/*/data
 projects/*/output
+
+# Ben's gitignore's - to be deleted later
+plipify/Debugging-HOH.md
+plipify/data/sample_pdbs/
+plipify/docs/
+plipify/fingerprints_original.py
+plipify/workflow.ipynb
+fragalysis-master.ipynb
+fragalysis-new.ipynb
+fragalysis-old-w-sort.ipynb
+fragalysis-old.ipynb
+projects/01/Mpro/
+# pixi environments
+.pixi/
+
+# Claude Code (local settings and project skills)
+.claude/
+.claude/settings.local.json
+projects/02/project02-executive-summary.pdf
+projects/02/project02-main-executive-summary.pdf
+projects/02/klifs-one-ligand.ipynb

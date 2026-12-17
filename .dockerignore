@@ -1,0 +1,14 @@
+# Keep the build context small: without this, `docker build` would send the 4 GB Mpro.zip,
+# the unzipped data and the local pixi environment to the daemon.
+.pixi/
+.venv/
+.git/
+projects/*/data/
+projects/*/output/
+projects/*/*.zip
+**/__pycache__/
+*.egg-info/
+build/
+dist/
+coverage.xml
+.ipynb_checkpoints/
