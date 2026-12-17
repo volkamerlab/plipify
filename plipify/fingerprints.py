@@ -122,6 +122,17 @@ class InteractionFingerprint:
             replaces `residue_numbers`. Only used when `residue_indices` is not
             provided.
         """
+        # Row numbering: `reference` and `residue_numbers` decide which mode runs.
+        # - reference given: Option B, reference numbering. calculate_indices_mapping
+        #   returns dicts already keyed by the reference's residue numbers, and
+        #   Option A below is skipped.
+        # - reference=None, residue_numbers=True (default): Option A, argmax numbering.
+        #   The mapping comes back keyed by alignment column and Option A below
+        #   re-keys it by the most common residue number.
+        # - reference=None, residue_numbers=False: no re-keying, rows stay MUSCLE
+        #   alignment columns (the legacy behaviour).
+        # If you pass your own `residue_indices`, no mapping is built here; Option A
+        # still re-keys it unless `reference` is set or residue_numbers=False.
         if residue_indices is None:
             residue_indices = self.calculate_indices_mapping(
                 structures, min_consensus=min_consensus, reference=reference
@@ -131,6 +142,9 @@ class InteractionFingerprint:
                 f"Number of residue indices mappings ({len(residue_indices)}) "
                 f"does not match number of structures ({len(structures)})"
             )
+        # Option A (default): argmax numbering, to the end of this if-block.
+        # Skipped when `reference` is given: Option B has already numbered the rows
+        # in calculate_indices_mapping, so re-keying here would number them twice.
         if residue_numbers and reference is None and residue_indices:
             # Re-key every mapping from alignment column to residue number.
             # Note: the default changes to residue numbers. If you want the old
@@ -156,7 +170,17 @@ class InteractionFingerprint:
                     f"structures have (insertions) were left out"
                 )
             residue_indices = [{numbers[c]: m[c] for c in numbers} for m in residue_indices]
+        # End of Option A. Whichever mode ran, the mapping keys are now the final
+        # row labels (they become `df.index` below).
         # TODO: Some boolean paths are not covered here! Provide errors or implement missing path.
+
+        # From here on the code is the same for every numbering mode. `residue_indices`
+        # holds one dict per structure, all with the same keys in the same order.
+        # Counting uses only the dict values (which residue of each structure sits at a
+        # position); the keys are used once more, as the DataFrame's row labels.
+        # Step 1: one fingerprint per structure, one count per (position, interaction
+        # type). seq_index=None becomes a GAP with zero counts. A structure that
+        # raises an error is left out of the sum with a warning.
         fingerprints = []
         for structure, indices in zip(structures, residue_indices):
             try:
@@ -171,10 +195,13 @@ class InteractionFingerprint:
                     f"due to error `{type(e).__name__}`: {e}"
                 )
 
+        # Step 2: add up the structures' counts position by position.
         if cumulative:
             cumul_fp = self._acumulate_fingerprints(
                 fingerprints, ensure_same_sequence=ensure_same_sequence
             )
+            # Step 3: build the table, one column per interaction type and one row
+            # per position, in the order of the mapping keys.
             if labeled and as_dataframe:
                 plotdata = defaultdict(list)
                 for entry in cumul_fp:
@@ -182,6 +209,9 @@ class InteractionFingerprint:
                 df = pd.DataFrame.from_dict(
                     {k: [x.value for x in v] for (k, v) in plotdata.items()}
                 )
+                # The only place the numbering shows: the mapping keys (alignment
+                # columns, argmax residue numbers or the reference's residue numbers)
+                # become the row labels.
                 df.index = residue_indices[0].keys()
                 # change to eliminate redundant transpose
                 if remove_non_interacting_residues:
@@ -192,6 +222,9 @@ class InteractionFingerprint:
                     df = df.loc[:, (df != 0).any(axis=0)]
                 return df
 
+        # Every other combination returns the per-structure fingerprints from step 1.
+        # Note: with cumulative=True but not (labeled and as_dataframe), the summed
+        # `cumul_fp` from step 2 is thrown away here (one of the paths in the TODO above).
         return fingerprints
 
     def _acumulate_fingerprints(self, fingerprints, ensure_same_sequence=True):
@@ -367,10 +400,14 @@ class InteractionFingerprint:
                 seq_index = structure_columns[col] if row[col] == consensus else None
                 mapping[col + 1] = {"seq_index": seq_index, "chain": "any"}
 
+        # reference=None: the keys stay alignment columns. With residue_numbers=True
+        # (the default), Option A in calculate_fingerprint re-keys them afterwards.
         if reference is None:
             return old2new
 
-        # Option B: re-key every mapping by the reference's own residue numbers.
+        # Option B: reference numbering, to the end of this function. Option A (argmax
+        # numbering, in calculate_fingerprint) is skipped when a reference is given.
+        # Re-key every mapping by the reference's own residue numbers.
         # Uses the reference's unmasked numbers, so a position where the reference
         # has a non-consensus residue still gets a number.
         if isinstance(reference, str) and reference == "auto":
